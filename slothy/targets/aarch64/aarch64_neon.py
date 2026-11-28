@@ -640,6 +640,8 @@ class Instruction:
         self.addr = None
         self.increment = None
         self.pre_index = None
+        # Load/stores that leave this True must emit `pre_index` in write();
+        # set it to False for forms that cannot encode an immediate offset.
         self.offset_adjustable = True
 
         self.immediate = None
@@ -1439,6 +1441,7 @@ class d_ldp_sp_imm(Ldr_Q):
         obj.increment = None
         obj.pre_index = obj.immediate
         obj.addr = "sp"
+        obj.offset_adjustable = False
         return obj
 
 
@@ -1453,6 +1456,7 @@ class q_ldr(Ldr_Q):
         obj.increment = None
         obj.pre_index = None
         obj.addr = obj.args_in[0]
+        obj.offset_adjustable = False
         return obj
 
 
@@ -1467,6 +1471,7 @@ class q_ld1(Ldr_Q):
         obj.increment = None
         obj.pre_index = None
         obj.addr = obj.args_in[0]
+        obj.offset_adjustable = False
         return obj
 
 
@@ -1497,6 +1502,7 @@ class prefetch(Ldr_Q):
         obj.increment = None
         obj.pre_index = obj.immediate
         obj.addr = obj.args_in[0]
+        obj.offset_adjustable = False
         return obj
 
 
@@ -1586,6 +1592,7 @@ class q_ld2_lane_post_inc(Q_Ld2_Lane_Post_Inc):
             ([0, 1], [[f"v{i}", f"v{i+1}"] for i in range(0, 30)])
         ]
         obj.addr = obj.args_in_out[2]
+        obj.offset_adjustable = False
         return obj
 
     def write(self):
@@ -1608,6 +1615,7 @@ class q_ld2_lane_post_inc_force_output(Q_Ld2_Lane_Post_Inc):
             ([0, 1], [[f"v{i}", f"v{i+1}"] for i in range(0, 30)])
         ]
         obj.addr = obj.args_in_out[0]
+        obj.offset_adjustable = False
         return obj
 
     def write(self):
@@ -1695,6 +1703,7 @@ class q_ldr_with_imm_shifted(Ldr_Q):
         obj.increment = None
         obj.pre_index = obj.immediate
         obj.addr = obj.args_in[0]
+        obj.offset_adjustable = False
         return obj
 
     def write(self):
@@ -1812,6 +1821,7 @@ class q_str(Str_Q):
         obj.increment = None
         obj.pre_index = None
         obj.addr = obj.args_in[1]
+        obj.offset_adjustable = False
         return obj
 
 
@@ -2044,6 +2054,7 @@ class w_ldrb_imm(Ldr_X):
         obj.increment = None
         obj.pre_index = None
         obj.addr = obj.args_in[0]
+        obj.offset_adjustable = False
         return obj
 
 
@@ -2078,6 +2089,7 @@ class x_ldr(Ldr_X):
         obj.increment = None
         obj.pre_index = None
         obj.addr = obj.args_in[0]
+        obj.offset_adjustable = False
         return obj
 
     def write(self):
@@ -2117,6 +2129,7 @@ class x_ldr_with_imm_uxtw(Ldr_X):
         obj.increment = None
         obj.pre_index = obj.immediate
         obj.addr = obj.args_in[0]
+        obj.offset_adjustable = False
         return obj
 
     def write(self):
@@ -2135,6 +2148,7 @@ class x_ldr_with_imm_shifted(Ldr_X):
         obj.increment = None
         obj.pre_index = obj.immediate
         obj.addr = obj.args_in[0]
+        obj.offset_adjustable = False
         return obj
 
     def write(self):
@@ -2153,6 +2167,7 @@ class x_ldr_regidx(Ldr_X):
         obj.increment = None
         obj.pre_index = None
         obj.addr = obj.args_in[0]
+        obj.offset_adjustable = False
         return obj
 
     def write(self):
@@ -2184,6 +2199,7 @@ class x_ldr_stack(Ldr_X):
         obj.increment = None
         obj.pre_index = None
         obj.addr = "sp"
+        obj.offset_adjustable = False
         return obj
 
     def write(self):
@@ -2300,6 +2316,7 @@ class x_ldp(Ldp_X):
         obj.increment = None
         obj.pre_index = None
         obj.addr = obj.args_in[0]
+        obj.offset_adjustable = False
         return obj
 
     def write(self):
@@ -2354,6 +2371,7 @@ class x_ldp_with_sp(Ldp_X):
         obj.increment = None
         obj.pre_index = None
         obj.addr = "sp"
+        obj.offset_adjustable = False
         return obj
 
     def write(self):
@@ -4259,6 +4277,7 @@ class x_str(Str_X):
         obj.increment = None
         obj.pre_index = None
         obj.addr = obj.args_in[1]
+        obj.offset_adjustable = False
         return obj
 
     def write(self):
@@ -4437,6 +4456,7 @@ class x_stp(Stp_X):
         obj.increment = None
         obj.pre_index = None
         obj.addr = obj.args_in[0]
+        obj.offset_adjustable = False
         return obj
 
     def write(self):
@@ -4491,6 +4511,7 @@ class x_stp_with_sp(Stp_X):
         obj.increment = None
         obj.pre_index = None
         obj.addr = "sp"
+        obj.offset_adjustable = False
         return obj
 
     def write(self):
@@ -4742,6 +4763,7 @@ class st2_lane(St2):
         obj.args_in_combinations = [
             ([0, 1], [[f"v{i}", f"v{i+1}"] for i in range(0, 30)])
         ]
+        obj.offset_adjustable = False
         return obj
 
 
