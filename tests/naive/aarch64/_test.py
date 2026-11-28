@@ -25,7 +25,15 @@
 # Author: Amin Abdulrahman <amin@abdulrahman.de>
 #
 
+import inspect
+import logging
+import re
+from types import SimpleNamespace
+
+from sympy import simplify
+
 from common.OptimizationRunner import OptimizationRunner
+from slothy.core.core import Result
 import slothy.targets.aarch64.aarch64_neon as AArch64_Neon
 import slothy.targets.aarch64.cortex_a55 as Target_CortexA55
 import slothy.targets.aarch64.cortex_a72_frontend as Target_CortexA72
@@ -392,6 +400,71 @@ class AArch64SelftestAddr(OptimizationRunner):
         slothy.optimize(start="start", end="end")
 
 
+class AArch64OffsetAdjustable:
+    """Every load/store that address offset fixup may adjust (no increment of
+    its own, offset_adjustable=True) must emit the adjusted offset in write()."""
+
+    name = "aarch64_offset_adjustable"
+
+    @staticmethod
+    def _samples(pattern):
+        regs = iter(range(3, 100))
+        # Numbered datatypes must differ (see _enforce_datatype_matching)
+        dts = {"": "4s", "0": "4s", "1": "8h", "2": "2d"}
+        src = re.sub(r"<dt(\d*)>", lambda m: dts[m.group(1)], pattern)
+        src = re.sub(
+            r"<([XWQDSBHVT])\w*>", lambda m: f"{m.group(1).lower()}{next(regs)}", src
+        )
+        src = re.sub(r"<imm\d*>", "#32", src)
+        src = re.sub(r"<index\d*>", "1", src)
+        src = re.sub(r"<barrel\d*>", "lsl", src)
+        return [src] + [src.replace(".4s", f".{dt}") for dt in ["s", "d", "2d"]]
+
+    @staticmethod
+    def _make(cls):
+        kwargs = (
+            {"force": True} if "force" in inspect.signature(cls.make).parameters else {}
+        )
+        for src in AArch64OffsetAdjustable._samples(cls.pattern):
+            try:
+                return cls.make(src, **kwargs)
+            except Exception:
+                pass
+        return None
+
+    def run(self, only_target=None, **kwargs):
+        print(f"* Example: {self.name}...")
+        if only_target not in [None, Target_CortexA55.__name__]:
+            return
+        errors = []
+        for cls in AArch64_Neon.Instruction.all_subclass_leaves:
+            if not cls.__new__(cls).is_load_store_instruction():
+                continue
+            inst = self._make(cls)
+            if inst is None:
+                errors.append(f"{cls.__name__}: could not instantiate from pattern")
+                continue
+            if inst.increment is not None or not inst.offset_adjustable:
+                continue
+            # The offset must directly follow the base register, so a fixup
+            # that lands in e.g. a shift amount does not count. The expected
+            # value is based on the printed offset, not the class's pre_index.
+            offset = rf"\b{inst.addr},\s*#"
+            try:
+                before = re.search(offset + r"([^,\]\s]+)", inst.write())
+                expected = (simplify(before.group(1)) if before else 0) + 16
+                # Bump the offset exactly as SLOTHY does after reordering.
+                node = SimpleNamespace(inst=inst, fixup=16)
+                Result._fixup_finish([node], logging.getLogger(self.name))
+                out = inst.write()
+            except Exception as e:
+                errors.append(f"{cls.__name__}: raised {type(e).__name__} {e}")
+                continue
+            if not re.search(offset + rf"{expected}\b", out):
+                errors.append(f"{cls.__name__}: expected #{expected}, got: {out}")
+        assert not errors, "Offset fixup not reflected:\n" + "\n".join(errors)
+
+
 class AArch64SelftestInitialRegs(OptimizationRunner):
     """Tests selftest_initial_register_values.
 
@@ -498,6 +571,7 @@ test_instances = [
     AArch64FusionVeor(),
     AArch64CStyleComments(),
     AArch64SelftestAddr(),
+    AArch64OffsetAdjustable(),
     AArch64SelftestInitialRegs(),
     AArch64Directives(),
 ]
