@@ -1381,7 +1381,9 @@ class CPreprocessor:
         else:
             include = ["-I", include]
 
-        cmd = [gcc] + include + ["-E", "-CC", "-x", "assembler-with-cpp", "-"]
+        # Pass -P to suppress linemarkers: cpp emits one (e.g. `# 276 "<stdin>"`) instead of
+        # blank lines when an #if/#ifdef skips 8 or more lines, which breaks the parsing
+        cmd = [gcc] + include + ["-E", "-CC", "-P", "-x", "assembler-with-cpp", "-"]
 
         # Pass -CC to keep comments
         r = subprocess.run(
