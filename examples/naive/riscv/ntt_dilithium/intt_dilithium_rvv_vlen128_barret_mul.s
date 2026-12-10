@@ -37,6 +37,13 @@
 // Barrett products (vmulh, levels 8-2) are in (-q/4, 5q/4); the outputs (vsmul, level 1) satisfy
 // |out| <= q/2 + q*|a|/2^32 for the input a of that multiplication, i.e. |out| < q - 4 as long as
 // |a| < 2^31 - 2050.
+// With INTT_REDUCE_INPUT defined, the same code is assembled as intt_rvv_vlen128_barret_mul_reduce:
+// every input coefficient is Barrett-reduced right after the load (barrett_reduce), so this
+// variant accepts any int32 input (e.g. the unreduced sum of L products A*s1, A*y, A*z - c*t1).
+// By Corollary 1 of https://eprint.iacr.org/2021/986.pdf, afterwards
+// |a| <= |a| * |2^31 mod+- q| / 2^31 + q/2 = |a| * 2096896 / 2^31 + q/2 <= 6287104 < 2^23, which
+// keeps the unreduced sums of the following levels below 2^31. SLOTHY optimizes it as a separate
+// function (RISC_V_intt_rvv_vlen128_barret_mul_reduce in _example.py).
 // Uses only caller-saved scalar registers, so nothing is saved. The SLOTHY config reserves the
 // callee-saved ones (CALLEE_SAVED in _example.py), so the opt version keeps this. Loop counter:
 // t2 (an ABI name, as SLOTHY's loop detection requires).
@@ -45,6 +52,8 @@
     // == a0, first function arg (a1, the twiddle pointer, is not used)
     #define root_ptr  x5
     #define modulus   x6
+    #define barrett_one x11
+    // == a1 (unused argument), only with INTT_REDUCE_INPUT: round(2^31 / q) = 256
 
     #define data0  v0
     #define data1  v1
@@ -109,6 +118,15 @@
     vmul.vx \dst, \a, \b                            // z = a*b = coefficient (vect) * root (scalar)
     vsmul.vx vtmp0, \a, \barret_const_31            // t = round((a * barret_const_31) / 2^31)
     vnmsac.vx \dst, modulus, vtmp0                  // z = z - n * t
+.endm
+
+// Barrett reduction with rounded quotient (Algorithm 1 of eprint 2021/986, R = 2^31, constant
+// round(2^31/q) = 256), i.e. barret_mul_round with b = 1 without the multiplication by 1:
+// a = a - q * round(a * 256 / 2^31). Corollary 1: |result| <= |a| * 2096896 / 2^31 + q/2, i.e.
+// <= 6287104 < 2^23 for every int32 a. Needs vxrm = 0. Only used with INTT_REDUCE_INPUT.
+.macro barrett_reduce a
+    vsmul.vx vtmp0, \a, barrett_one                 // t = round((a * 256) / 2^31) ~ round(a / q)
+    vnmsac.vx \a, modulus, vtmp0                    // a = a - q * t
 .endm
 
 .macro gs_butterfly a, b, root, barret_const
@@ -213,13 +231,22 @@ roots:
 .text
 .p2align 4
 
+#ifdef INTT_REDUCE_INPUT
+.globl intt_rvv_vlen128_barret_mul_reduce
+intt_rvv_vlen128_barret_mul_reduce:
+_intt_rvv_vlen128_barret_mul_reduce:
+#else
 .globl intt_rvv_vlen128_barret_mul
 intt_rvv_vlen128_barret_mul:
 _intt_rvv_vlen128_barret_mul:
+#endif
     vsetivli zero, 4, e32, m1   // configure vector unit, 4*32 bit elements per vector @ VLEN=128
-    csrwi vxrm, 0               // vsmul (level 1): round-to-nearest-up
+    csrwi vxrm, 0               // vsmul (level 1, barrett_reduce): round-to-nearest-up
     start:
     li modulus, 8380417         // load dilithium modulus
+#ifdef INTT_REDUCE_INPUT
+    li barrett_one, 256         // round(2^31 / q)
+#endif
 
     .equ L_STRIDE_1, 16         // layer8765: distance between the four registers of a block
     .equ L_STRIDE_2, 64         // layer4321: distance between the 16 registers
@@ -233,6 +260,14 @@ _intt_rvv_vlen128_barret_mul:
 layer8765_start:
     // Load a block of 16 coefficients transposed: data_m[l] = coefficient 4*l + m of the block
     vlseg4e32.v data0, (in)
+#ifdef INTT_REDUCE_INPUT
+    // reduce the input once: afterwards |a| <= 6287104 < 2^23 for any int32 input, so the
+    // unreduced sums of the following levels stay below 2^31
+    barrett_reduce data0
+    barrett_reduce data1
+    barrett_reduce data2
+    barrett_reduce data3
+#endif
 
     vle32.v vroot1, (root_ptr)
     addi root_ptr, root_ptr, 16

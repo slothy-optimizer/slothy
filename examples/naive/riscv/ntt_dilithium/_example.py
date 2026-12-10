@@ -1,6 +1,7 @@
 import os
 
 from common.OptimizationRunner import OptimizationRunner
+from slothy.helper import SourceLine
 import slothy.targets.riscv.riscv as RISC_V
 import slothy.targets.riscv.xuantie_c908 as Target_XuanTieC908
 
@@ -284,6 +285,43 @@ class RISC_V_intt_rvv_vlen128_barret_mul(OptimizationRunner):
         slothy.optimize_loop("layer8765_start")
         slothy.optimize_loop("layer4321_start")
 
+
+class RISC_V_intt_rvv_vlen128_barret_mul_reduce(RISC_V_intt_rvv_vlen128_barret_mul):
+    # same source as the Barrett INTT, with INTT_REDUCE_INPUT: every input coefficient is
+    # Barrett-reduced after the load (accepts any int32 input); same SLOTHY config (core).
+    # Separate output file and function name, so both opt versions can be linked together.
+    def __init__(self, var="", arch=RISC_V, target=Target_XuanTieC908, timeout=None):
+        name = "intt_dilithium_rvv_vlen128_barret_mul_reduce"
+        infile = "intt_dilithium_rvv_vlen128_barret_mul_unfolded"
+        outfile = "intt_dilithium_rvv_vlen128_barret_mul_reduce_unfolded"
+
+        if var != "":
+            name += f"_{var}"
+            infile += f"_{var}"
+            outfile += f"_{var}"
+
+        OptimizationRunner.__init__(
+            self,
+            infile,
+            name,
+            outfile=outfile,
+            subfolder=SUBFOLDER,
+            rename=True,
+            arch=arch,
+            target=target,
+            funcname="intt_rvv_vlen128_barret_mul_reduce",
+            timeout=timeout,
+        )
+
+    def core(self, slothy):
+        # SLOTHY cannot pass -D to the preprocessor, so the define is put at the top of the
+        # source. It ends up in the opt file as well, which therefore needs no -D either.
+        define = SourceLine.read_multiline("#define INTT_REDUCE_INPUT")
+        slothy.source = define + slothy.source
+        slothy.original_source = define + slothy.original_source
+        super().core(slothy)
+
+
 class RISC_V_intt_rvv_vlen128(OptimizationRunner):
     def __init__(self, var="", arch=RISC_V, target=Target_XuanTieC908, timeout=None):
         name = "intt_dilithium_rvv_vlen128"
@@ -423,6 +461,7 @@ example_instances = [
     RISC_V_ntt_rvv_vlen128(target=Target_XuanTieC908),
     RISC_V_ntt_rvv_vlen128_barret_mul(target=Target_XuanTieC908),
     RISC_V_intt_rvv_vlen128_barret_mul(target=Target_XuanTieC908),
+    RISC_V_intt_rvv_vlen128_barret_mul_reduce(target=Target_XuanTieC908),
     RISC_V_intt_rvv_vlen128(timeout=300),
     RISC_V_normal2ntt_order_rvv_vlen128(),
     RISC_V_ntt2normal_order_rvv_vlen128(),
