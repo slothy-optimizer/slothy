@@ -32,11 +32,18 @@
 //              level 1 (len 128) merged with the scaling by 2^16 / 128. Level 1 uses the rounding
 //              Barrett multiplication (vsmul, vxrm = round-to-nearest-up), which yields centered
 //              results directly.
-// Bounds (int16): as in aarch64/kyber/intt_kyber_123_4567.s, every coefficient is reduced once, after
-// level 5 (Barrett multiplication by 1); the sums are not reduced otherwise. For an input with
-// |a| <= 3071 (e.g. upstream's reduced basemul output, |a| <= q/2) the sums in layer765 stay below
-// 8 * 3071 < 2^15, the reduction gives |a| <= 2003, the sums in layer4321 stay below 32048 < 2^15,
-// and the outputs satisfy |out| < q.
+// Every input coefficient is Barrett-reduced right after the load, so any int16 input is accepted
+// (e.g. the unreduced sum of K basemul products).
+// Bounds (int16): every coefficient is reduced with barrett_reduce right after the load and after
+// level 5 (the latter as in aarch64/kyber/intt_kyber_123_4567.s); the sums are not reduced
+// otherwise. By Corollary 1 of https://eprint.iacr.org/2021/986.pdf, barrett_reduce gives
+// |r| <= |x| * |2^15 mod+- q| / 2^15 + q/2 = |x| * 522 / 2^15 + q/2:
+//   input:                |x| <= 2^15
+//   after the load:       |a| <= 2^15 * 522 / 2^15 + q/2 <= 2186
+//   layer765 sums:        <= 8 * 2186 = 17488 < 2^15
+//   after level 5:        |a| <= 17488 * 522 / 2^15 + q/2 <= 1943
+//   layer4321 sums:       <= 16 * 1943 = 31088 < 2^15
+//   outputs (level 1):    |out| <= 31088 * (q/2) / 2^15 + q/2 <= 3243 < q (Corollary 2)
 // Uses only caller-saved scalar registers, so nothing is saved. Loop counter: t2.
 
     #define in        x10
@@ -109,8 +116,8 @@
 .endm
 
 // barret_mul_round with b = 1 (the multiplication by 1 dropped): a = a - q * t with
-// t = round(a * round(2^15 / q) / 2^15) ~ round(a / q), so |result| <= q/2 + 0.016 * |a|
-// (2003 for |a| <= 8 * 3071, checked exhaustively). Needs vxrm = 0.
+// t = round(a * round(2^15 / q) / 2^15) ~ round(a / q). Corollary 1 of eprint 2021/986:
+// |result| <= |a| * |2^15 mod+- q| / 2^15 + q/2 = |a| * 522 / 2^15 + q/2. Needs vxrm = 0.
 .macro barrett_reduce a
     vsmul.vx vtmp0, \a, barrett_v                   // t = round((a * round(2^15 / q)) / 2^15)
     vnmsac.vx \a, modulus, vtmp0                    // a = a - q * t
@@ -246,6 +253,11 @@ layer765_start:
     vsetivli zero, 4, e32, m1
     vlseg4e32.v data0, (in)
     vsetivli zero, 8, e16, m1
+    // reduce the input: afterwards |a| <= 2186 for any int16 input
+    barrett_reduce data0
+    barrett_reduce data1
+    barrett_reduce data2
+    barrett_reduce data3
 
     vle16.v vroot1, (root_ptr)
     addi root_ptr, root_ptr, 16
@@ -280,7 +292,7 @@ layer765_start:
     gs_butterfly data0, data1, xroot1, xbarretc_1
     gs_butterfly data2, data3, xroot2, xbarretc_2
 
-    // the sums are at most 8 times the input here: reduce all coefficients once
+    // the sums are at most 8 times the input here: reduce all coefficients, afterwards |a| <= 1943
     barrett_reduce data0
     barrett_reduce data1
     barrett_reduce data2
