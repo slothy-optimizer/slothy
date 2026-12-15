@@ -437,6 +437,52 @@ class RISC_V_poly_basemul_acc_cached_rvv_vlen128(OptimizationRunner):
         )
 
 
+class RISC_V_poly_basemul_acc_cached_rvv_vlen128_upstream(OptimizationRunner):
+    # as RISC_V_poly_basemul_acc_cached_rvv_vlen128, for upstream's NTT order (vlseg2e16/vsseg2e16)
+    def __init__(self, var="", arch=RISC_V, target=Target_XuanTieC908, timeout=None):
+        name = "kyber_poly_basemul_acc_cached_rvv_vlen128_upstream"
+        infile = name
+
+        super().__init__(
+            infile,
+            name,
+            subfolder=SUBFOLDER,
+            rename=True,
+            arch=arch,
+            target=target,
+            timeout=timeout,
+            var=var,
+            funcname="poly_basemul_acc_cached_rvv_vlen128_upstream",
+        )
+
+    def core(self, slothy):
+        slothy.config.variable_size = True
+        slothy.config.constraints.stalls_first_attempt = 32
+        slothy.config.constraints.stalls_maximum_attempt = 2048
+        slothy.config.inputs_are_outputs = True
+
+        slothy.config.split_heuristic = True
+        slothy.config.split_heuristic_factor = 7
+        slothy.config.split_heuristic_repeat = 2
+        slothy.config.split_heuristic_stepsize = 0.05
+        # no SW pipelining, as for poly_basemul_acc_cached_rvv_vlen128 (BranchLoop)
+        slothy.config.sw_pipelining.enabled = False
+        slothy.config.sw_pipelining.halving_heuristic = False
+        slothy.config.timeout = 180
+
+        import slothy.targets.riscv.xuantie_c908 as target_module
+
+        target_module.lmul = 1
+
+        r = slothy.config.reserved_regs
+        r += ["x3"] + CALLEE_SAVED
+        slothy.config.reserved_regs = r
+        slothy.optimize_loop(
+            "poly_basemul_acc_cached_rvv_vlen128_upstream_loop",
+            forced_loop_type=RISC_V.BranchLoop,
+        )
+
+
 class RISC_V_poly_basemul_cached_rvv_vlen128(OptimizationRunner):
     def __init__(self, var="", arch=RISC_V, target=Target_XuanTieC908, timeout=None):
         name = "kyber_poly_basemul_cached_rvv_vlen128"
@@ -667,6 +713,7 @@ example_instances = [
     # RVV
     RISC_V_poly_basemul_acc_cache_init_rvv_vlen128(),
     RISC_V_poly_basemul_acc_cached_rvv_vlen128(),
+    RISC_V_poly_basemul_acc_cached_rvv_vlen128_upstream(),
     RISC_V_poly_basemul_acc_rvv_vlen128(),
     RISC_V_poly_basemul_rvv_vlen128(),
     RISC_V_poly_basemul_cached_rvv_vlen128(),
