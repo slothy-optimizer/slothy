@@ -757,7 +757,9 @@ class Instruction:
 
     def is_vector_load(self):
         """Indicates if an instruction is a Neon load instruction"""
-        return self._is_instance_of([Ldr_Q, Ldp_Q, Ld2, Ld3, Ld4, Q_Ld2_Lane_Post_Inc])
+        return self._is_instance_of(
+            [Ldr_Q, Ldp_Q, s_ldr, s_ldp_with_inc, Ld2, Ld3, Ld4, Q_Ld2_Lane_Post_Inc]
+        )
 
     def is_vector_store(self):
         """Indicates if an instruction is a Neon store instruction"""
@@ -1379,6 +1381,20 @@ class Ldr_D(AArch64Instruction):
     pass
 
 
+class s_ldr(AArch64Instruction):
+    pattern = "ldr <Sa>, [<Xc>]"
+    inputs = ["Xc"]
+    outputs = ["Sa"]
+
+    @classmethod
+    def make(cls, src):
+        obj = AArch64Instruction.build(cls, src)
+        obj.increment = None
+        obj.pre_index = None
+        obj.addr = obj.args_in[0]
+        return obj
+
+
 class d_ldr(Ldr_D):
     pattern = "ldr <Da>, [<Xc>]"
     inputs = ["Xc"]
@@ -1724,6 +1740,24 @@ class q_ldp_with_inc(Ldp_Q):
     pattern = "ldp <Qa>, <Qb>, [<Xc>, <imm>]"
     inputs = ["Xc"]
     outputs = ["Qa", "Qb"]
+
+    @classmethod
+    def make(cls, src):
+        obj = AArch64Instruction.build(cls, src)
+        obj.increment = None
+        obj.pre_index = obj.immediate
+        obj.addr = obj.args_in[0]
+        return obj
+
+    def write(self):
+        self.immediate = simplify(self.pre_index)
+        return super().write()
+
+
+class s_ldp_with_inc(AArch64Instruction):
+    pattern = "ldp <Sa>, <Sb>, [<Xc>, <imm>]"
+    inputs = ["Xc"]
+    outputs = ["Sa", "Sb"]
 
     @classmethod
     def make(cls, src):
@@ -3667,6 +3701,32 @@ class vmul_lane(Vmul):
             ]
 
         return obj
+
+
+class vfcvtl_4s(AArch64Instruction):
+    pattern = "fcvtl <Vd>.4s, <Va>.4h"
+    inputs = ["Va"]
+    outputs = ["Vd"]
+
+
+class vfcvtl2_4s(AArch64Instruction):
+    pattern = "fcvtl2 <Vd>.4s, <Va>.8h"
+    inputs = ["Va"]
+    outputs = ["Vd"]
+
+
+class vfmla_4s(AArch64Instruction):
+    pattern = "fmla <Vd>.4s, <Va>.4s, <Vb>.4s"
+    inputs = ["Va", "Vb"]
+    in_outs = ["Vd"]
+
+
+class vfmla_lane_4s(AArch64Instruction):
+    """FP32 vector multiply-add by element, preserving the accumulator dependency."""
+
+    pattern = "fmla <Vd>.4s, <Va>.4s, <Vb>.s[<index>]"
+    inputs = ["Va", "Vb"]
+    in_outs = ["Vd"]
 
 
 class Vmla(AArch64Instruction):
