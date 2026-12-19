@@ -758,7 +758,7 @@ class Instruction:
     def is_vector_load(self):
         """Indicates if an instruction is a Neon load instruction"""
         return self._is_instance_of(
-            [Ldr_Q, Ldp_Q, s_ldr, s_ldp_with_inc, Ld2, Ld3, Ld4, Q_Ld2_Lane_Post_Inc]
+            [Ldr_Q, Ldp_Q, s_ldr, s_ldp, s_ldp_with_inc, Ld2, Ld3, Ld4, Q_Ld2_Lane_Post_Inc]
         )
 
     def is_vector_store(self):
@@ -1381,7 +1381,7 @@ class Ldr_D(AArch64Instruction):
     pass
 
 
-class s_ldr(AArch64Instruction):
+class s_ldr(Ldr_D):
     pattern = "ldr <Sa>, [<Xc>]"
     inputs = ["Xc"]
     outputs = ["Sa"]
@@ -1390,9 +1390,15 @@ class s_ldr(AArch64Instruction):
     def make(cls, src):
         obj = AArch64Instruction.build(cls, src)
         obj.increment = None
-        obj.pre_index = None
+        obj.pre_index = 0
         obj.addr = obj.args_in[0]
         return obj
+
+    def write(self):
+        if simplify(self.pre_index) != 0:
+            self.immediate = simplify(self.pre_index)
+            self.pattern = "ldr <Sa>, [<Xc>, <imm>]"
+        return super().write()
 
 
 class d_ldr(Ldr_D):
@@ -1754,7 +1760,7 @@ class q_ldp_with_inc(Ldp_Q):
         return super().write()
 
 
-class s_ldp_with_inc(AArch64Instruction):
+class s_ldp_with_inc(Ldp_Q):
     pattern = "ldp <Sa>, <Sb>, [<Xc>, <imm>]"
     inputs = ["Xc"]
     outputs = ["Sa", "Sb"]
@@ -1763,12 +1769,34 @@ class s_ldp_with_inc(AArch64Instruction):
     def make(cls, src):
         obj = AArch64Instruction.build(cls, src)
         obj.increment = None
-        obj.pre_index = obj.immediate
+        obj.pre_index = obj.immediate if obj.immediate is not None else 0
         obj.addr = obj.args_in[0]
         return obj
 
     def write(self):
+        self.pattern = "ldp <Sa>, <Sb>, [<Xc>, <imm>]"
         self.immediate = simplify(self.pre_index)
+        return super().write()
+
+
+class s_ldp(Ldp_Q):
+    pattern = "ldp <Sa>, <Sb>, [<Xc>]"
+    inputs = ["Xc"]
+    outputs = ["Sa", "Sb"]
+
+    @classmethod
+    def make(cls, src):
+        obj = AArch64Instruction.build(cls, src)
+        obj.increment = None
+        obj.pre_index = 0
+        obj.addr = obj.args_in[0]
+        return obj
+
+    def write(self):
+        if simplify(self.pre_index) != 0:
+            self.immediate = simplify(self.pre_index)
+            self.pattern = "ldp <Sa>, <Sb>, [<Xc>, <imm>]"
+            return super().write()
         return super().write()
 
 
