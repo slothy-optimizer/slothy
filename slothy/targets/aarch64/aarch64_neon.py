@@ -758,7 +758,17 @@ class Instruction:
     def is_vector_load(self):
         """Indicates if an instruction is a Neon load instruction"""
         return self._is_instance_of(
-            [Ldr_Q, Ldp_Q, s_ldr, s_ldp, s_ldp_with_inc, Ld2, Ld3, Ld4, Q_Ld2_Lane_Post_Inc]
+            [
+                Ldr_Q,
+                Ldp_Q,
+                s_ldr,
+                s_ldp,
+                s_ldp_with_inc,
+                Ld2,
+                Ld3,
+                Ld4,
+                Q_Ld2_Lane_Post_Inc,
+            ]
         )
 
     def is_vector_store(self):
