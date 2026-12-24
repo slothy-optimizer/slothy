@@ -675,7 +675,7 @@ default_latencies = {
     Ldp_X: 4,
     Ldp_W: 3,
     s_ldp_with_inc: 4,
-    s_ldp: 4,
+    s_ldp: 3,
     q_ldp_with_inc: 6,
     (Vins, umov_d): 2,
     (tst_wform): 1,
