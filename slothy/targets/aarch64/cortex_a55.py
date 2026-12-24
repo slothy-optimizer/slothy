@@ -250,8 +250,18 @@ def add_slot_constraints(slothy):
     slothy.restrict_slots_for_instructions_by_property(
         Instruction.is_q_form_vector_instruction, [0]
     )
-    # fcsel and vld2 on slot 0 only
-    slothy.restrict_slots_for_instructions_by_class([fcsel, Q_Ld2_Lane_Post_Inc], [0])
+    # fcsel, vld2 and the FP32 NEON forms on slot 0 only
+    slothy.restrict_slots_for_instructions_by_class(
+        [
+            fcsel,
+            Q_Ld2_Lane_Post_Inc,
+            vfmla_lane_4s,
+            vfmla_4s,
+            vfcvtl_4s,
+            vfcvtl2_4s,
+        ],
+        [0],
+    )
 
 
 def add_st_hazard(slothy):
