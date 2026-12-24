@@ -25,7 +25,6 @@ ldr s25, [x1, #4]
 ldr s26, [x1, #-4]
 ldp s24, s25, [x1, #0]
 ldp s25, s24, [x10, #-4]
-ldp s26, s27, [x1], #8
 fmla v0.4s, v26.4s, v25.s[0]
 fmla v1.4s, v27.4s, v25.s[3]
 fmla v2.4s, v3.4s, v4.4s

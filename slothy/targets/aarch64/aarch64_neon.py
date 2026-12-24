@@ -1411,8 +1411,10 @@ class s_ldr(Ldr_D):
         return super().write()
 
 
-class s_ldr_with_offset(s_ldr):
+class s_ldr_with_offset(Ldr_D):
     pattern = "ldr <Sa>, [<Xc>, <imm>]"
+    inputs = ["Xc"]
+    outputs = ["Sa"]
 
     @classmethod
     def make(cls, src):
@@ -1421,6 +1423,10 @@ class s_ldr_with_offset(s_ldr):
         obj.pre_index = obj.immediate
         obj.addr = obj.args_in[0]
         return obj
+
+    def write(self):
+        self.immediate = simplify(self.pre_index)
+        return super().write()
 
 
 class d_ldr(Ldr_D):
