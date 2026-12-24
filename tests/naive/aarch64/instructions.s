@@ -22,6 +22,7 @@ ldr x16, [sp, #4]
 str x16, [sp, #4]
 ldr s24, [x1]
 ldr s25, [x1, #4]
+ldr s26, [x1, #-4]
 ldp s24, s25, [x1, #0]
 ldp s25, s24, [x10, #-4]
 ldp s26, s27, [x1], #8

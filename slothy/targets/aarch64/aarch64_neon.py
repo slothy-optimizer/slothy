@@ -1411,6 +1411,18 @@ class s_ldr(Ldr_D):
         return super().write()
 
 
+class s_ldr_with_offset(s_ldr):
+    pattern = "ldr <Sa>, [<Xc>, <imm>]"
+
+    @classmethod
+    def make(cls, src):
+        obj = AArch64Instruction.build(cls, src)
+        obj.increment = None
+        obj.pre_index = obj.immediate
+        obj.addr = obj.args_in[0]
+        return obj
+
+
 class d_ldr(Ldr_D):
     pattern = "ldr <Da>, [<Xc>]"
     inputs = ["Xc"]
