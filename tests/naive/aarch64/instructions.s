@@ -20,6 +20,16 @@ ld1r {v11.2D}, [sp]
 ld1 {v0.16b, v1.16b}, [x1]
 ldr x16, [sp, #4]
 str x16, [sp, #4]
+ldr s24, [x1]
+ldr s25, [x1, #4]
+ldr s26, [x1, #-4]
+ldp s24, s25, [x1, #0]
+ldp s25, s24, [x10, #-4]
+fmla v0.4s, v26.4s, v25.s[0]
+fmla v1.4s, v27.4s, v25.s[3]
+fmla v2.4s, v3.4s, v4.4s
+fcvtl v19.4s, v18.4h
+fcvtl2 v18.4s, v18.8h
 ld2 { v0.S, v1.S }[1], [x1], #8
 ld2 { v0.S, v1.S}[1], [x1], #8
 ld2 {v0.S, v1.S }[1], [x1], #8

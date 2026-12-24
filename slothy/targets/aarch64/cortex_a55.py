@@ -51,12 +51,19 @@ from slothy.targets.aarch64.aarch64_neon import (
     Ldp_W,
     Ldp_X,
     q_ldp_with_inc,
+    s_ldp_with_inc,
+    s_ldp,
+    vfmla_lane_4s,
+    vfmla_4s,
+    vfcvtl_4s,
+    vfcvtl2_4s,
     Ldr_X,
     Str_X,
     Stp_X,
     Stp_W,
     Ldr_Q,
     Ldr_D,
+    s_ldr,
     Str_Q,
     vmov,
     vadd,
@@ -243,8 +250,18 @@ def add_slot_constraints(slothy):
     slothy.restrict_slots_for_instructions_by_property(
         Instruction.is_q_form_vector_instruction, [0]
     )
-    # fcsel and vld2 on slot 0 only
-    slothy.restrict_slots_for_instructions_by_class([fcsel, Q_Ld2_Lane_Post_Inc], [0])
+    # fcsel, vld2 and the FP32 NEON forms on slot 0 only
+    slothy.restrict_slots_for_instructions_by_class(
+        [
+            fcsel,
+            Q_Ld2_Lane_Post_Inc,
+            vfmla_lane_4s,
+            vfmla_4s,
+            vfcvtl_4s,
+            vfcvtl2_4s,
+        ],
+        [0],
+    )
 
 
 def add_st_hazard(slothy):
@@ -274,6 +291,10 @@ execution_units = {
     # q-form vector instructions
     (
         vmla_lane,
+        vfmla_lane_4s,
+        vfmla_4s,
+        vfcvtl_4s,
+        vfcvtl2_4s,
         vmls_lane,
         vmul,
         vmul_lane,
@@ -355,6 +376,7 @@ execution_units = {
     # non-q-form vector instructions
     (
         Ldr_D,
+        s_ldr,
         umov_d,
         mov_d01,
         mov_b00,
@@ -425,6 +447,8 @@ execution_units = {
         Ldp_W,
         Ldp_X,
         q_ldp_with_inc,
+        s_ldp_with_inc,
+        s_ldp,
     ): ExecutionUnit.SCALAR_LOAD,
     (umull_wform, mul_wform, umaddl_wform): ExecutionUnit.SCALAR_MUL(),
     (
@@ -516,12 +540,16 @@ inverse_throughput = {
     (
         vmla,
         vmla_lane,
+        vfmla_lane_4s,
+        vfmla_4s,
+        vfcvtl_4s,
+        vfcvtl2_4s,
         vmls,
         vmls_lane,
     ): 1,
     (vshl, vshl_d, vsshr, vushr, vushl_reg, vuxtl): 1,
     (trn2, trn1, ASimdCompare): 1,
-    (Ldr_D): 1,
+    (Ldr_D, s_ldr): 1,
     (Ldr_Q): 2,
     (AArch64NeonCount): 1,
     (Str_Q): 1,
@@ -537,6 +565,8 @@ inverse_throughput = {
     Ld3: 6,
     Ld2: 4,
     q_ld1_2: 4,
+    s_ldp_with_inc: 1,
+    s_ldp: 1,
     q_ldp_with_inc: 4,
     vxtn: 1,
     vshrn: 2,
@@ -626,10 +656,14 @@ default_latencies = {
     (
         vmla,
         vmla_lane,
+        vfmla_lane_4s,
+        vfmla_4s,
+        vfcvtl_4s,
+        vfcvtl2_4s,
         vmls,
         vmls_lane,
     ): 4,
-    (Ldr_D): 3,
+    (Ldr_D, s_ldr): 3,
     (Ldr_Q, Str_Q): 4,
     (sub_imm, cmp, cmp_xzr): 2,
     AArch64NeonCount: 2,
@@ -650,6 +684,8 @@ default_latencies = {
     (Str_X, Ldr_X): 4,
     Ldp_X: 4,
     Ldp_W: 3,
+    s_ldp_with_inc: 4,
+    s_ldp: 3,
     q_ldp_with_inc: 6,
     (Vins, umov_d): 2,
     (tst_wform): 1,
