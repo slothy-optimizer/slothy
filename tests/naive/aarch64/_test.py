@@ -38,10 +38,25 @@ class Instructions(OptimizationRunner):
         super().__init__("instructions", base_dir="tests", arch=arch, target=target)
 
     def core(self, slothy):
+        for line in slothy.source:
+            if "test_parse_only" not in line.tags:
+                continue
+            (instruction,) = self.arch.Instruction.parser(line)
+            assert type(instruction).__name__ == line.tags["test_parse_only"], line.text
+            assert instruction.write().lower() == line.text.strip().lower(), line.text
+
         slothy.config.allow_useless_instructions = True
         slothy.config.constraints.allow_reordering = False
         slothy.config.variable_size = True
         slothy.config.constraints.stalls_first_attempt = 256
+        slothy.config.add_aliases(
+            {
+                "TEST_A72_MODEL": str(int(self.target is Target_CortexA72)),
+                "TEST_A72_OR_N1_MODEL": str(
+                    int(self.target in (Target_CortexA72, Target_NeoverseN1))
+                ),
+            }
+        )
         slothy.optimize(start="start", end="end")
 
 

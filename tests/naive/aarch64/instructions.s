@@ -230,4 +230,52 @@ csel x11, x10, xzr, lt
 csel x11, x10, xzr, gt
 cmp x3, xzr
 
+// Additional forms shared by all three target models.
+ldr w0, [x9]
+ldr w1, [x9, #12]
+ldr w2, [x9], #4
+str w7, [x9]
+str w8, [x9], #4
+stp w10, w11, [x9], #8
+st3 {v27.4s-v29.4s}, [x9], #48
+bsl v14.16b, v15.16b, v16.16b
+
+// Forms covered by the Cortex-A72 and Neoverse N1 models.
+.if TEST_A72_OR_N1_MODEL
+st1 {v2.4s, v3.4s}, [x9], #32
+stp q0, q1, [x9]
+add w3, w4, #7
+mov x16, xzr
+sxtl v23.8h, v24.8b
+sxtl2 v25.8h, v26.16b
+cmp w6, #4
+.endif
+
+// Forms covered by the Cortex-A72 model.
+.if TEST_A72_MODEL
+neg v0.4s, v1.4s
+ld1 {v0.4s, v1.4s, v2.4s, v3.4s}, [x9]
+ld1 {v0.4s, v1.4s, v2.4s, v3.4s}, [x9], #64
+ld1 {v4.s}[1], [x9]
+ld1 {v6.4s, v7.4s}, [x9], #32
+st1 {v0.4s}, [x9]
+st1 {v0.2s}, [x9]
+st1 {v0.4s}, [x9], #16
+st1 {v0.2s}, [x9], #8
+st1 {v2.2s, v3.2s}, [x9], #16
+st1 {v1.s}[2], [x9], #4
+st1 {v4.4s, v5.4s, v6.4s, v7.4s}, [x9]
+st1 {v4.2s, v5.2s, v6.2s, v7.2s}, [x9]
+st1 {v4.2s, v5.2s, v6.2s, v7.2s}, [x9], #32
+ld1 {v0.4s, v1.4s, v2.4s, v3.4s}, [x9], x1
+shsub v8.4s, v9.4s, v10.4s
+tbl v17.16b, {v18.16b, v19.16b, v20.16b, v21.16b}, v22.16b
+b.ne end
+.endif
+
+// Armv8.1-A RDM form exercised by the parser without a scheduling model.
+.if 0
+sqrdmlah v0.4s, v1.4s, v2.4s // @slothy:test_parse_only=sqrdmlah
+.endif
+
 end:
