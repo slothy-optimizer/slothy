@@ -260,6 +260,18 @@ def _is_st1_bhs_lane(instruction):
     ) and instruction.datatype in ["b", "h", "s"]
 
 
+def _st1_vector_form(instruction_type, *, q_form):
+    """Match a multiple-structure ST1 form by vector width."""
+
+    def matches(instruction):
+        return (
+            isinstance(instruction, instruction_type)
+            and instruction.is_q_form_vector_instruction() == q_form
+        )
+
+    return matches
+
+
 def _is_generic_ldr_q(instruction):
     return isinstance(instruction, Ldr_Q) and not isinstance(
         instruction, (q_ld1, q_ld1_with_postinc)
@@ -456,10 +468,14 @@ inverse_throughput = {
     _is_generic_stp_q: 4,
     (VShiftImmediateRounding, VShiftImmediateBasic): 1,
     VShiftRegBasic: 2,
-    (q_st1, q_st1_with_postinc): 2,
+    _st1_vector_form((q_st1, q_st1_with_postinc), q_form=False): 1,
+    _st1_vector_form((q_st1, q_st1_with_postinc), q_form=True): 2,
     q_st1_lane_with_postinc: 1,
-    q_st1_2_with_postinc: 4,
-    (q_st1_4, q_st1_4_with_postinc): 8,
+    _st1_vector_form(q_st1_2_with_postinc, q_form=False): 2,
+    _st1_vector_form(q_st1_2_with_postinc, q_form=True): 4,
+    _st1_vector_form((q_st1_4, q_st1_4_with_postinc), q_form=False): 4,
+    # TODO: q_st1_4_with_postinc's inverse throughput may be inaccurate.
+    _st1_vector_form((q_st1_4, q_st1_4_with_postinc), q_form=True): 8,
     St2: 4,
     St3: 6,
     St4: 8,
@@ -545,11 +561,15 @@ default_latencies = {
     VShiftImmediateBasic: 3,
     VShiftRegBasic: 4,
     AArch64Move: 1,
-    (q_st1, q_st1_with_postinc): 2,
+    _st1_vector_form((q_st1, q_st1_with_postinc), q_form=False): 1,
+    _st1_vector_form((q_st1, q_st1_with_postinc), q_form=True): 2,
     _is_st1_bhs_lane: 3,
     _is_st1_d_lane: 1,
-    q_st1_2_with_postinc: 4,
-    (q_st1_4, q_st1_4_with_postinc): 8,
+    _st1_vector_form(q_st1_2_with_postinc, q_form=False): 2,
+    _st1_vector_form(q_st1_2_with_postinc, q_form=True): 4,
+    _st1_vector_form((q_st1_4, q_st1_4_with_postinc), q_form=False): 4,
+    # TODO: q_st1_4_with_postinc's latency may be inaccurate.
+    _st1_vector_form((q_st1_4, q_st1_4_with_postinc), q_form=True): 8,
     St2: 4,
     (lsr, lsr_imm, lsl): 1,
     orr_shifted: 2,
