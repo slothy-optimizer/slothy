@@ -647,6 +647,7 @@ class Instruction:
         self.index = None
         self.flag = None
         self.barrel = None
+        self.label = None
 
     def extract_read_writes(self):
         """Extracts 'reads'/'writes' clauses from the source line of the instruction"""
@@ -976,6 +977,8 @@ class AArch64Instruction(Instruction):
     @staticmethod
     def _unfold_pattern(src):
 
+        branch_condition = src.startswith("b.<flag> ")
+
         # Those replacements may look pointless, but they replace
         # actual whitespaces before/after '.,[]' in the instruction
         # pattern by regular expressions allowing flexible whitespacing.
@@ -1041,6 +1044,8 @@ class AArch64Instruction(Instruction):
             "gt",
             "le",
         ]
+        if branch_condition:
+            flaglist.append("al")
 
         flag_pattern = "|".join(flaglist)
         dt_pattern = "(?:|2|4|8|16)(?:B|H|S|D|b|h|s|d)"
@@ -1064,6 +1069,7 @@ class AArch64Instruction(Instruction):
         src = replace_placeholders(src, "index", index_pattern, "index")
         src = replace_placeholders(src, "flag", flag_pattern, "flag")
         src = replace_placeholders(src, "barrel", barrel_pattern, "barrel")
+        src = replace_placeholders(src, "label", r"\\S+", "label")
 
         src = r"\s*" + src + r"\s*(//.*)?\Z"
         return src
@@ -1101,6 +1107,30 @@ class AArch64Instruction(Instruction):
         parser = AArch64Instruction._build_parser(pattern)
         AArch64Instruction.PARSERS[pattern] = parser
         return parser
+
+    @staticmethod
+    def _expand_reg_list(reg_list):
+        """Expand ranges in an AArch64 vector register list."""
+        registers = []
+        for item in reg_list.split(","):
+            item = item.strip()
+            if "-" not in item:
+                registers.append(item)
+                continue
+
+            match = re.fullmatch(
+                r"v(\d+)\s*\.\s*((?:2|4|8|16)?[bhsd])\s*-\s*v(\d+)\s*\.\s*\2",
+                item,
+                re.IGNORECASE,
+            )
+            if match is None:
+                raise ParsingException(f"Invalid vector register range: {item}")
+            first, last = int(match[1]), int(match[3])
+            if not 0 <= first <= last < 32:
+                raise ParsingException(f"Invalid vector register range: {item}")
+            datatype = match[2].lower()
+            registers.extend(f"v{i}.{datatype}" for i in range(first, last + 1))
+        return ", ".join(registers)
 
     @staticmethod
     @cache
@@ -1180,6 +1210,8 @@ class AArch64Instruction(Instruction):
     @staticmethod
     def _build_pattern_replacement(s, ty, arg):
         if ty == RegisterType.GPR:
+            if arg == "sp" and s[0] == "X":
+                return arg
             if arg[0] != "x":
                 return f"{s[0].upper()}<{arg}>"
             return s[0].lower() + arg[1:]
@@ -1236,6 +1268,7 @@ class AArch64Instruction(Instruction):
         group_to_attribute("index", "index", int)
         group_to_attribute("flag", "flag")
         group_to_attribute("barrel", "barrel")
+        group_to_attribute("label", "label")
 
         for s, ty in obj.pattern_inputs:
             if ty == RegisterType.FLAGS:
@@ -1261,7 +1294,8 @@ class AArch64Instruction(Instruction):
         depends_on_flags = getattr(c, "dependsOnFlags", False)
 
         if isinstance(src, str):
-            if src.split(" ")[0] != pattern.split(" ")[0]:
+            mnemonic = pattern.split(" ", 1)[0]
+            if "<" not in mnemonic and src.split(" ", 1)[0] != mnemonic:
                 raise ParsingException("Mnemonic does not match")
             res = AArch64Instruction.get_parser(pattern)(src)
         else:
@@ -1320,6 +1354,7 @@ class AArch64Instruction(Instruction):
         out = replace_pattern(out, "flag", "flag")
         out = replace_pattern(out, "index", "index", str)
         out = replace_pattern(out, "barrel", "barrel", lambda x: x.lower())
+        out = replace_pattern(out, "label", "label")
 
         out = out.replace("\\[", "[")
         out = out.replace("\\]", "]")
@@ -1518,6 +1553,7 @@ class q_ld1_4(AArch64Instruction):
         obj.increment = None
         obj.pre_index = None
         obj.addr = obj.args_in[0]
+        obj.offset_adjustable = False
         obj.args_out_combinations = [
             (
                 [0, 1, 2, 3],
@@ -1574,6 +1610,7 @@ class q_ld1_lane(AArch64Instruction):
         obj.increment = None
         obj.pre_index = None
         obj.addr = obj.args_in[0]
+        obj.offset_adjustable = False
         return obj
 
 
@@ -1588,6 +1625,7 @@ class q_ld1_2(AArch64Instruction):
         obj.increment = None
         obj.pre_index = None
         obj.addr = obj.args_in[0]
+        obj.offset_adjustable = False
         obj.args_out_combinations = [
             ([0, 1], [[f"v{i}", f"v{i+1}"] for i in range(0, 31)])
         ]
@@ -2117,6 +2155,7 @@ class q_st1(AArch64Instruction):
         obj.increment = None
         obj.pre_index = None
         obj.addr = obj.args_in[1]
+        obj.offset_adjustable = False
         return obj
 
 
@@ -2172,6 +2211,7 @@ class q_stp(Stp_Q):
         obj.increment = None
         obj.pre_index = None
         obj.addr = obj.args_in[2]
+        obj.offset_adjustable = False
         return obj
 
 
@@ -2303,6 +2343,7 @@ class w_ldr(Ldr_X):
         obj.increment = None
         obj.pre_index = None
         obj.addr = obj.args_in[0]
+        obj.offset_adjustable = False
         return obj
 
     def write(self):
@@ -2800,12 +2841,6 @@ class add_imm(AArch64BasicArithmetic):
     pattern = "add <Xd>, <Xa>, <imm>"
     inputs = ["Xa"]
     outputs = ["Xd"]
-
-
-class add_imm_w(AArch64BasicArithmetic):
-    pattern = "add <Wd>, <Wa>, <imm>"
-    inputs = ["Wa"]
-    outputs = ["Wd"]
 
 
 class add_sp_imm(AArch64BasicArithmetic):
@@ -3368,26 +3403,6 @@ class b_cond(AArch64Branch):
 
     pattern = "b.<flag> <label>"
     dependsOnFlags = True
-
-    @classmethod
-    def make(cls, src):
-        flags = "eq|ne|cs|hs|cc|lo|mi|pl|vs|vc|hi|ls|ge|lt|gt|le|al"
-        match = re.match(
-            rf"^\s*b\.(?P<flag>{flags})\s+(?P<label>\S+)\s*(?://.*)?\Z", src
-        )
-        if not match:
-            raise ParsingException("Does not match b.cond pattern")
-
-        obj = cls(pattern=cls.pattern, dependsOnFlags=cls.dependsOnFlags)
-        obj.flag = match.group("flag")
-        obj.immediate = match.group("label")
-        obj.args_in = ["flags"]
-        obj.args_out = []
-        obj.args_in_out = []
-        return obj
-
-    def write(self):
-        return f"b.{self.flag} {self.immediate}"
 
 
 class movk_imm(AArch64Instruction):
@@ -4649,6 +4664,7 @@ class w_str(Str_X):
         obj.increment = None
         obj.pre_index = None
         obj.addr = obj.args_in[1]
+        obj.offset_adjustable = False
         return obj
 
     def write(self):
@@ -5089,6 +5105,19 @@ class st3_with_inc(St3):
 
     @classmethod
     def make(cls, src):
+        if isinstance(src, str) and re.match(r"\s*st3\s+\S", src):
+            mnemonic, operands = src.split(maxsplit=1)
+            operands = re.sub(
+                r"\{([^{}]+)\}",
+                lambda match: "{" + cls._expand_reg_list(match[1]) + "}",
+                operands,
+                count=1,
+            )
+            # Keep sp as the same base operand in both spellings.
+            operands = re.sub(
+                r"\[\s*sp\s*\]", "[X<sp>]", operands, count=1, flags=re.IGNORECASE
+            )
+            src = f"{mnemonic} {operands}"
         obj = AArch64Instruction.build(cls, src)
         obj.addr = obj.args_in_out[0]
         obj.increment = obj.immediate
@@ -5097,55 +5126,6 @@ class st3_with_inc(St3):
             ([0, 1, 2], [[f"v{i}", f"v{i+1}", f"v{i+2}"] for i in range(0, 30)])
         ]
         return obj
-
-
-class st3_range_with_inc(St3):
-    pattern = "st3 {<Va>.<dt>, <Vb>.<dt>, <Vc>.<dt>}, [<Xc>], <imm>"
-    inputs = ["Va", "Vb", "Vc"]
-    in_outs = ["Xc"]
-
-    @classmethod
-    def make(cls, src):
-        if not src.strip().startswith("st3"):
-            raise ParsingException("Mnemonic does not match")
-        regexp = re.compile(
-            r"^\s*st3\s*\{\s*"
-            r"v(?P<first>\d+)\s*\.\s*(?P<dt>(?:2|4|8|16)?[bBhHsSdD])"
-            r"\s*-\s*"
-            r"v(?P<last>\d+)\s*\.\s*(?P=dt)"
-            r"\s*\}\s*,\s*\[\s*(?P<xreg>x\d+|sp)\s*\]\s*,\s*"
-            r"#?(?P<imm>[-+]?\d+)\s*(//.*)?\Z"
-        )
-        match = regexp.match(src)
-        if match is None:
-            raise ParsingException("Does not match st3 range post-increment pattern")
-        first = int(match.group("first"))
-        last = int(match.group("last"))
-        if last != first + 2:
-            raise FatalParsingException(
-                "st3 range must contain exactly three consecutive vector registers"
-            )
-        obj = cls(cls.pattern, inputs=cls.inputs.copy(), in_outs=cls.in_outs.copy())
-        datatype = match.group("dt").lower()
-        obj.datatype = [datatype, datatype, datatype]
-        obj.immediate = match.group("imm")
-        obj.args_in = [f"v{first}", f"v{first + 1}", f"v{last}"]
-        obj.args_in_out = [match.group("xreg").lower()]
-        obj.addr = obj.args_in_out[0]
-        obj.increment = obj.immediate
-        obj.pre_index = None
-        obj.args_in_combinations = [
-            ([0, 1, 2], [[f"v{i}", f"v{i+1}", f"v{i+2}"] for i in range(0, 30)])
-        ]
-        return obj
-
-    def write(self):
-        datatype = self.datatype[0].upper()
-        immediate = simplify(self.increment)
-        return (
-            f"st3 {{{self.args_in[0]}.{datatype}-{self.args_in[2]}.{datatype}}}, "
-            f"[{self.args_in_out[0]}], #{immediate}"
-        )
 
 
 class St2(AArch64Instruction):

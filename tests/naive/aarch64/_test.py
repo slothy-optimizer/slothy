@@ -31,7 +31,6 @@ import slothy.targets.aarch64.cortex_a55 as Target_CortexA55
 import slothy.targets.aarch64.cortex_a72_frontend as Target_CortexA72
 import slothy.targets.aarch64.neoverse_n1_experimental as Target_NeoverseN1
 import slothy.targets.aarch64.aarch64_big_experimental as Target_AArch64Big
-from tests.naive.aarch64.test_instruction_model import run_instruction_model_tests
 
 
 class Instructions(OptimizationRunner):
@@ -39,33 +38,26 @@ class Instructions(OptimizationRunner):
         super().__init__("instructions", base_dir="tests", arch=arch, target=target)
 
     def core(self, slothy):
+        for line in slothy.source:
+            if "test_parse_only" not in line.tags:
+                continue
+            (instruction,) = self.arch.Instruction.parser(line)
+            assert type(instruction).__name__ == line.tags["test_parse_only"], line.text
+            assert instruction.write().lower() == line.text.strip().lower(), line.text
+
         slothy.config.allow_useless_instructions = True
         slothy.config.constraints.allow_reordering = False
         slothy.config.variable_size = True
         slothy.config.constraints.stalls_first_attempt = 256
+        slothy.config.add_aliases(
+            {
+                "TEST_A72_MODEL": str(int(self.target is Target_CortexA72)),
+                "TEST_A72_OR_N1_MODEL": str(
+                    int(self.target in (Target_CortexA72, Target_NeoverseN1))
+                ),
+            }
+        )
         slothy.optimize(start="start", end="end")
-
-
-class InstructionModelTest:
-    name = "instruction_model_a72"
-
-    def run(
-        self,
-        debug=False,
-        log_model=False,
-        log_model_dir="models",
-        dry_run=False,
-        silent=False,
-        timeout=0,
-        debug_logfile=None,
-        only_target=None,
-    ):
-        if only_target is not None and only_target != Target_CortexA72.__name__:
-            return
-
-        if not silent:
-            print(f"* Example: {self.name}...")
-        run_instruction_model_tests()
 
 
 class AArch64LoopSub(OptimizationRunner):
@@ -496,7 +488,6 @@ class AArch64Directives(OptimizationRunner):
 
 
 test_instances = [
-    InstructionModelTest(),
     Instructions(),
     Instructions(target=Target_CortexA72),
     Instructions(target=Target_NeoverseN1),

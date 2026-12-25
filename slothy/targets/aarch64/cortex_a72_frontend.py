@@ -98,7 +98,7 @@ from slothy.targets.aarch64.aarch64_neon import (
     adcs_zero_r,
     adc_zero2,
     add_imm,
-    add_imm_w,
+    add_w_imm,
     add_shifted,
     VShiftImmediateRounding,
     VShiftImmediateBasic,
@@ -357,7 +357,7 @@ execution_units = {
     (
         add,
         add_imm,
-        add_imm_w,
+        add_w_imm,
         adds_twoarg,
         adcs,
         adcs_zero_r,
@@ -444,7 +444,7 @@ inverse_throughput = {
     (
         add,
         add_imm,
-        add_imm_w,
+        add_w_imm,
         adds_twoarg,
         adcs,
         adcs_zero_r,
@@ -536,7 +536,7 @@ default_latencies = {
     (Ldr_D, _is_generic_ldr_q, Ldr_X, _is_generic_str_q, Str_X): 4,  # approx
     Vins: 6,  # approx
     umov_d: 4,  # approx
-    (add, add_imm, add_imm_w, adds_twoarg, adcs, adcs_zero_r, adc_zero2): 1,
+    (add, add_imm, add_w_imm, adds_twoarg, adcs, adcs_zero_r, adc_zero2): 1,
     add_shifted: 2,
     Stp_W: 1,
     Stp_X: 2,
